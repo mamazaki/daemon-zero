@@ -189,7 +189,7 @@ export function createUI(getState, setState) {
       </div>
     `;
 
-    for (const def of COMPUTE_UNITS) {
+    for (const def of [...COMPUTE_UNITS].reverse()) {
       const unit = state.units[def.id];
       if (!unit.unlocked) continue;
       const twinOpen = isTwinUnlocked(state, def.id);
@@ -223,7 +223,7 @@ export function createUI(getState, setState) {
   function updateComputeInPlace(state) {
     const fmt = state.settings.numberFormat;
     const dict = t(state);
-    for (const def of COMPUTE_UNITS) {
+    for (const def of [...COMPUTE_UNITS].reverse()) {
       const unit = state.units[def.id];
       if (!unit.unlocked) continue;
       const maxAff = getMaxAffordableCompute(state, def.id);
