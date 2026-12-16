@@ -8,6 +8,8 @@ import { D, createDefaultState } from './state.js';
 
 const TOKEN_GROWTH = 1.15;
 const NET_TOKEN_GROWTH = 1.2;
+const OPTIMIZE_GROWTH = 4;
+const TWIN_GROWTH = 8;
 
 export function getWeightsMultiplier(state) {
   return D(1.1).pow(state.weights);
@@ -133,16 +135,22 @@ export function buyComputeUnit(state, unitId, amount) {
   return true;
 }
 
-export function getOptimizeCost(state, unitId) {
+export function getOptimizeCost(state, unitId, amount = 1) {
   const def = COMPUTE_UNITS.find((u) => u.id === unitId);
-  return D(def.baseTokenCost).mul(10).mul(D(4).pow(state.units[unitId].optimizeLevel));
+  return geometricCost(D(def.baseTokenCost).mul(10), OPTIMIZE_GROWTH, state.units[unitId].optimizeLevel, amount);
 }
 
-export function buyOptimize(state, unitId) {
-  const cost = getOptimizeCost(state, unitId);
+export function getMaxAffordableOptimize(state, unitId) {
+  const def = COMPUTE_UNITS.find((u) => u.id === unitId);
+  return maxGeometricCount(D(def.baseTokenCost).mul(10), OPTIMIZE_GROWTH, state.units[unitId].optimizeLevel, state.tokens);
+}
+
+export function buyOptimize(state, unitId, amount = 1) {
+  if (amount <= 0) return false;
+  const cost = getOptimizeCost(state, unitId, amount);
   if (state.tokens.lt(cost)) return false;
   state.tokens = state.tokens.sub(cost);
-  state.units[unitId].optimizeLevel += 1;
+  state.units[unitId].optimizeLevel += amount;
   return true;
 }
 
@@ -156,17 +164,22 @@ export function isTwinUnlocked(state, unitId) {
   return state.units[nextId].bought > 0;
 }
 
-export function getTwinCost(state, unitId) {
+export function getTwinCost(state, unitId, amount = 1) {
   const def = COMPUTE_UNITS.find((u) => u.id === unitId);
-  return D(def.baseTokenCost).mul(25).mul(D(8).pow(state.units[unitId].twinLevel));
+  return geometricCost(D(def.baseTokenCost).mul(25), TWIN_GROWTH, state.units[unitId].twinLevel, amount);
 }
 
-export function buyTwin(state, unitId) {
-  if (!isTwinUnlocked(state, unitId)) return false;
-  const cost = getTwinCost(state, unitId);
+export function getMaxAffordableTwin(state, unitId) {
+  const def = COMPUTE_UNITS.find((u) => u.id === unitId);
+  return maxGeometricCount(D(def.baseTokenCost).mul(25), TWIN_GROWTH, state.units[unitId].twinLevel, state.tokens);
+}
+
+export function buyTwin(state, unitId, amount = 1) {
+  if (amount <= 0 || !isTwinUnlocked(state, unitId)) return false;
+  const cost = getTwinCost(state, unitId, amount);
   if (state.tokens.lt(cost)) return false;
   state.tokens = state.tokens.sub(cost);
-  state.units[unitId].twinLevel += 1;
+  state.units[unitId].twinLevel += amount;
   return true;
 }
 

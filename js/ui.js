@@ -16,9 +16,11 @@ import {
   canAffordCompute,
   buyComputeUnit,
   getOptimizeCost,
+  getMaxAffordableOptimize,
   buyOptimize,
   isTwinUnlocked,
   getTwinCost,
+  getMaxAffordableTwin,
   buyTwin,
   getNetworkUnitCost,
   getMaxAffordableNetwork,
@@ -228,8 +230,10 @@ export function createUI(getState, setState) {
       const amt = resolveBuyAmount(state, maxAff);
       const cost = getComputeUnitCost(state, def.id, amt);
       const canBuy = canAffordCompute(state, def.id, amt);
-      const optCost = getOptimizeCost(state, def.id);
-      const twinCost = getTwinCost(state, def.id);
+      const optAmt = resolveBuyAmount(state, getMaxAffordableOptimize(state, def.id));
+      const optCost = getOptimizeCost(state, def.id, optAmt);
+      const twinAmt = resolveBuyAmount(state, getMaxAffordableTwin(state, def.id));
+      const twinCost = getTwinCost(state, def.id, twinAmt);
       const prodPer = getUnitProdPerUnit(state, def.id);
       const totalProd = getUnitTotalProd(state, def.id);
 
@@ -259,13 +263,15 @@ export function createUI(getState, setState) {
       buyBtn.disabled = !canBuy;
 
       const optBtn = row.querySelector(`[data-action="optimize-unit"][data-id="${def.id}"]`);
-      optBtn.textContent = `${dict.optimize} (🪙 ${formatNumber(optCost, fmt)})`;
-      optBtn.disabled = state.tokens.lt(optCost);
+      optBtn.textContent = `${dict.optimize} x${optAmt} (🪙 ${formatNumber(optCost, fmt)})`;
+      optBtn.dataset.amt = String(optAmt);
+      optBtn.disabled = state.tokens.lt(optCost) || optAmt <= 0;
 
       const twinBtn = row.querySelector(`[data-action="twin-unit"][data-id="${def.id}"]`);
       if (twinBtn) {
-        twinBtn.textContent = `${dict.twin} (🪙 ${formatNumber(twinCost, fmt)})`;
-        twinBtn.disabled = state.tokens.lt(twinCost);
+        twinBtn.textContent = `${dict.twin} x${twinAmt} (🪙 ${formatNumber(twinCost, fmt)})`;
+        twinBtn.dataset.amt = String(twinAmt);
+        twinBtn.disabled = state.tokens.lt(twinCost) || twinAmt <= 0;
       }
     }
   }
@@ -538,9 +544,9 @@ export function createUI(getState, setState) {
     } else if (action === 'buy-unit') {
       buyComputeUnit(state, btn.dataset.id, Number(btn.dataset.amt));
     } else if (action === 'optimize-unit') {
-      buyOptimize(state, btn.dataset.id);
+      buyOptimize(state, btn.dataset.id, Number(btn.dataset.amt) || 1);
     } else if (action === 'twin-unit') {
-      buyTwin(state, btn.dataset.id);
+      buyTwin(state, btn.dataset.id, Number(btn.dataset.amt) || 1);
     } else if (action === 'buy-net') {
       buyNetworkUnit(state, btn.dataset.id, Number(btn.dataset.amt));
     } else if (action === 'expand-bw') {
