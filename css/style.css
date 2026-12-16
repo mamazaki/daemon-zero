@@ -233,11 +233,18 @@ a:hover {
 
 .cost-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   margin-top: 6px;
-  min-height: 26px;
+  height: 28px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.cost-row::-webkit-scrollbar {
+  display: none;
 }
 
 .cost-label {
@@ -245,18 +252,22 @@ a:hover {
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .cost-pill {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
-  padding: 2px 8px;
+  padding: 2px 6px;
   border-radius: 4px;
   border: 1px solid var(--border);
   background: #0d1117;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .cost-pill.ok {
