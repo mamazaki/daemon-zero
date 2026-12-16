@@ -59,12 +59,19 @@ export function formatDuration(seconds) {
   return `${h}h ${m}m ${rem}s`;
 }
 
+function renderCostPills(label, items) {
+  const pills = items
+    .map((it) => `<span class="cost-pill ${it.ok ? 'ok' : 'short'}">${it.icon} ${escapeHtml(it.text)}</span>`)
+    .join('');
+  return `<span class="cost-label">${escapeHtml(label)}:</span>${pills}`;
+}
+
 export function createUI(getState, setState) {
   let activeTab = 'compute';
   let statusMsg = { text: '', isError: false };
   let lastStructSig = '';
   let lastFeedKey = '';
-  let lastLogsLen = -1;
+  let lastLogsKey = '';
 
   const mainPanel = document.getElementById('main-panel');
   const navTabs = document.getElementById('nav-tabs');
@@ -74,6 +81,8 @@ export function createUI(getState, setState) {
   const modalTitle = document.getElementById('modal-title');
   const modalBody = document.getElementById('modal-body');
   const modalActions = document.getElementById('modal-actions');
+
+  const unitIconMap = Object.fromEntries(COMPUTE_UNITS.map((u) => [u.id, u.icon]));
 
   function t(state) {
     return I18N[state.settings.language] || I18N.en;
@@ -111,7 +120,7 @@ export function createUI(getState, setState) {
     const termHdr = document.querySelector('.terminal-header');
     if (termHdr) termHdr.textContent = dict.liveFeed;
     if (langToggle) {
-      langToggle.textContent = state.settings.language === 'th' ? 'TH | EN' : 'EN | TH';
+      langToggle.textContent = state.settings.language === 'th' ? '🇹🇭 TH | EN' : '🇬🇧 EN | TH';
     }
   }
 
@@ -129,7 +138,7 @@ export function createUI(getState, setState) {
 
     const badge = document.getElementById('cache-flush-badge');
     if (state.cacheFlushRemaining > 0) {
-      badge.textContent = `CACHE FLUSH x5 (${Math.ceil(state.cacheFlushRemaining)}s)`;
+      badge.textContent = `🔥 CACHE FLUSH x5 (${Math.ceil(state.cacheFlushRemaining)}s)`;
       badge.classList.remove('hidden');
     } else {
       badge.classList.add('hidden');
@@ -162,7 +171,6 @@ export function createUI(getState, setState) {
   }
 
   function renderCompute(state) {
-    const fmt = state.settings.numberFormat;
     const dict = t(state);
     const modes = ['1', '10', '25%', 'max'];
     let html = `
@@ -186,9 +194,9 @@ export function createUI(getState, setState) {
       html += `
         <div class="card unit-row" data-unit-row="${def.id}">
           <div>
-            <div class="unit-title">T${def.tier} ${def.name} <span class="green" data-u-count="${def.id}"></span></div>
+            <div class="unit-title">${def.icon} T${def.tier} ${def.name} <span class="green" data-u-count="${def.id}"></span></div>
             <div class="unit-meta" data-u-prod="${def.id}"></div>
-            <div class="unit-meta" data-u-cost="${def.id}"></div>
+            <div class="cost-row" data-u-cost="${def.id}"></div>
           </div>
           <div class="unit-meta">
             <div data-u-opt-lvl="${def.id}"></div>
@@ -225,14 +233,23 @@ export function createUI(getState, setState) {
       const prodPer = getUnitProdPerUnit(state, def.id);
       const totalProd = getUnitTotalProd(state, def.id);
 
-      const costParts = [`${formatNumber(cost.tokens, fmt)} Tokens`, `${formatNumber(cost.bw, fmt)} BW`];
-      if (cost.prevId) costParts.push(`${formatNumber(cost.prev, fmt)} ${def.produces}`);
+      const costItems = [
+        { icon: '🪙', text: `${formatNumber(cost.tokens, fmt)} Tokens`, ok: state.tokens.gte(cost.tokens) },
+        { icon: '📡', text: `${formatNumber(cost.bw, fmt)} BW`, ok: state.bandwidth.gte(cost.bw) }
+      ];
+      if (cost.prevId) {
+        costItems.push({
+          icon: unitIconMap[cost.prevId] || '⚙️',
+          text: `${formatNumber(cost.prev, fmt)} ${def.produces}`,
+          ok: state.units[cost.prevId].count.gte(cost.prev)
+        });
+      }
 
       const row = mainPanel.querySelector(`[data-unit-row="${def.id}"]`);
       if (!row) continue;
       row.querySelector(`[data-u-count="${def.id}"]`).textContent = `x${formatNumber(unit.count, fmt)}`;
       row.querySelector(`[data-u-prod="${def.id}"]`).textContent = `${dict.produces} ${def.produces}: +${formatNumber(totalProd, fmt)}/s (${formatNumber(prodPer, fmt)}/s ${dict.each})`;
-      row.querySelector(`[data-u-cost="${def.id}"]`).textContent = `${dict.cost} (${amt}): ${costParts.join(' + ')}`;
+      row.querySelector(`[data-u-cost="${def.id}"]`).innerHTML = renderCostPills(`${dict.cost} (${amt})`, costItems);
       row.querySelector(`[data-u-opt-lvl="${def.id}"]`).textContent = `${dict.optimize} Lv.${unit.optimizeLevel} (x${formatNumber(Math.pow(2, unit.optimizeLevel), fmt)})`;
       row.querySelector(`[data-u-twin-lvl="${def.id}"]`).textContent = `${dict.twin} Lv.${unit.twinLevel} (x${formatNumber(Math.pow(2, unit.twinLevel), fmt)} ${dict.yield})`;
 
@@ -242,12 +259,12 @@ export function createUI(getState, setState) {
       buyBtn.disabled = !canBuy;
 
       const optBtn = row.querySelector(`[data-action="optimize-unit"][data-id="${def.id}"]`);
-      optBtn.textContent = `${dict.optimize} (${formatNumber(optCost, fmt)})`;
+      optBtn.textContent = `${dict.optimize} (🪙 ${formatNumber(optCost, fmt)})`;
       optBtn.disabled = state.tokens.lt(optCost);
 
       const twinBtn = row.querySelector(`[data-action="twin-unit"][data-id="${def.id}"]`);
       if (twinBtn) {
-        twinBtn.textContent = `${dict.twin} (${formatNumber(twinCost, fmt)})`;
+        twinBtn.textContent = `${dict.twin} (🪙 ${formatNumber(twinCost, fmt)})`;
         twinBtn.disabled = state.tokens.lt(twinCost);
       }
     }
@@ -262,7 +279,7 @@ export function createUI(getState, setState) {
           <div>
             <div class="unit-title">${dict.subnetControl}: <span class="cyan" id="net-subnet-val"></span></div>
             <div class="unit-meta" id="net-exp-meta"></div>
-            <div class="unit-meta" id="net-exp-cost"></div>
+            <div class="cost-row" id="net-exp-cost"></div>
           </div>
           <div></div>
           <div class="unit-actions">
@@ -287,9 +304,9 @@ export function createUI(getState, setState) {
       html += `
         <div class="card unit-row" data-net-row="${def.id}">
           <div>
-            <div class="unit-title">${def.name} <span class="cyan" data-n-count="${def.id}"></span></div>
+            <div class="unit-title">${def.icon} ${def.name} <span class="cyan" data-n-count="${def.id}"></span></div>
             <div class="unit-meta" data-n-prod="${def.id}"></div>
-            <div class="unit-meta" data-n-cost="${def.id}"></div>
+            <div class="cost-row" data-n-cost="${def.id}"></div>
           </div>
           <div></div>
           <div class="unit-actions">
@@ -310,7 +327,9 @@ export function createUI(getState, setState) {
     if (subEl) {
       subEl.textContent = `${formatNumber(state.subnet, fmt)} (+${formatNumber(getSubnetPerSec(state), fmt)}/s)`;
       document.getElementById('net-exp-meta').textContent = `${dict.bwExpansion} Lv.${state.expansionLevel} — ${dict.baseBw}: ${formatNumber(Math.pow(2, state.expansionLevel), fmt)}/s`;
-      document.getElementById('net-exp-cost').textContent = `${dict.nextExpCost}: ${formatNumber(expCost, fmt)} Subnet`;
+      document.getElementById('net-exp-cost').innerHTML = renderCostPills(dict.nextExpCost, [
+        { icon: '🌐', text: `${formatNumber(expCost, fmt)} Subnet`, ok: state.subnet.gte(expCost) }
+      ]);
       document.getElementById('btn-expand-bw').disabled = state.subnet.lt(expCost);
     }
 
@@ -326,7 +345,10 @@ export function createUI(getState, setState) {
       if (!row) continue;
       row.querySelector(`[data-n-count="${def.id}"]`).textContent = `x${formatNumber(nu.count, fmt)}`;
       row.querySelector(`[data-n-prod="${def.id}"]`).textContent = `${dict.produces} Subnet: +${formatNumber(totalProd, fmt)}/s`;
-      row.querySelector(`[data-n-cost="${def.id}"]`).textContent = `${dict.cost} (${amt}): ${formatNumber(cost.tokens, fmt)} Tokens + ${formatNumber(cost.bw, fmt)} BW`;
+      row.querySelector(`[data-n-cost="${def.id}"]`).innerHTML = renderCostPills(`${dict.cost} (${amt})`, [
+        { icon: '🪙', text: `${formatNumber(cost.tokens, fmt)} Tokens`, ok: state.tokens.gte(cost.tokens) },
+        { icon: '📡', text: `${formatNumber(cost.bw, fmt)} BW`, ok: state.bandwidth.gte(cost.bw) }
+      ]);
       const btn = row.querySelector(`[data-action="buy-net"][data-id="${def.id}"]`);
       btn.textContent = `${dict.buy} ${amt}`;
       btn.dataset.amt = String(amt);
@@ -341,7 +363,7 @@ export function createUI(getState, setState) {
         <div>
           <div class="unit-title" id="kernel-core-title"></div>
           <div class="unit-meta" id="kernel-core-meta"></div>
-          <div class="unit-meta" id="kernel-core-cost"></div>
+          <div class="cost-row" id="kernel-core-cost"></div>
         </div>
         <div></div>
         <div class="unit-actions">
@@ -355,8 +377,9 @@ export function createUI(getState, setState) {
       html += `
         <div class="card unit-row">
           <div>
-            <div class="unit-title">${skText.name} <span class="amber">(${sk.cost} Energy)</span></div>
+            <div class="unit-title">${sk.icon} ${skText.name}</div>
             <div class="unit-meta">${skText.desc}</div>
+            <div class="cost-row" data-skill-cost-row="${sk.id}" data-skill-cost="${sk.cost}"></div>
           </div>
           <div></div>
           <div class="unit-actions">
@@ -377,9 +400,17 @@ export function createUI(getState, setState) {
     if (!titleEl) return;
     titleEl.textContent = `${dict.powerCore} Lv.${state.powerCoreLevel}`;
     document.getElementById('kernel-core-meta').textContent = `${dict.maxEnergy}: ${getMaxEnergy(state)} | ${dict.regen}: +${getEnergyRegen(state).toFixed(2)}/s`;
-    document.getElementById('kernel-core-cost').textContent = `${dict.upgradeCost}: ${formatNumber(coreCost, fmt)} Tokens`;
+    document.getElementById('kernel-core-cost').innerHTML = renderCostPills(dict.upgradeCost, [
+      { icon: '🪙', text: `${formatNumber(coreCost, fmt)} Tokens`, ok: state.tokens.gte(coreCost) }
+    ]);
     document.getElementById('btn-upgrade-core').disabled = state.tokens.lt(coreCost);
 
+    for (const row of mainPanel.querySelectorAll('[data-skill-cost-row]')) {
+      const cost = Number(row.dataset.skillCost);
+      row.innerHTML = renderCostPills(dict.cost, [
+        { icon: '⚡', text: `${cost} Energy`, ok: state.energy.gte(cost) }
+      ]);
+    }
     for (const btn of mainPanel.querySelectorAll('[data-action="cast-skill"]')) {
       btn.disabled = state.energy.lt(Number(btn.dataset.skillCost));
     }
@@ -421,9 +452,14 @@ export function createUI(getState, setState) {
     document.getElementById('btn-distill').disabled = !(unlocked && pending.gt(0));
   }
 
+  function getLogsKey(state) {
+    const last = state.logHistory[state.logHistory.length - 1];
+    return `${state.logHistory.length}|${last ? `${last.time}|${last.text}` : ''}`;
+  }
+
   function renderLogs(state) {
     const dict = t(state);
-    lastLogsLen = state.logHistory.length;
+    lastLogsKey = getLogsKey(state);
     const items = [...state.logHistory].reverse();
     mainPanel.innerHTML = `
       <div class="card">
@@ -443,7 +479,7 @@ export function createUI(getState, setState) {
         <div class="unit-title">${dict.displaySave}</div>
         <div class="unit-actions" style="justify-content:flex-start;">
           <button class="btn btn-accent" data-action="toggle-format">${dict.numFormat}: ${fmt === 'standard' ? dict.fmtStandard : dict.fmtScientific}</button>
-          <button class="btn btn-accent" data-action="toggle-lang">${dict.langLabel}: ${state.settings.language === 'th' ? 'ไทย (TH)' : 'English (EN)'}</button>
+          <button class="btn btn-accent" data-action="toggle-lang">${dict.langLabel}: ${state.settings.language === 'th' ? '🇹🇭 ไทย (TH)' : '🇬🇧 English (EN)'}</button>
           <button class="btn btn-primary" data-action="save-now">${dict.saveNow}</button>
           <button class="btn btn-danger" data-action="hard-reset">${dict.hardReset}</button>
         </div>
@@ -561,14 +597,26 @@ export function createUI(getState, setState) {
       return;
     } else if (action === 'copy-save') {
       const ta = document.getElementById('save-textarea');
-      if (ta && ta.value) {
-        navigator.clipboard?.writeText(ta.value);
-        statusMsg = { text: dict.copiedMsg, isError: false };
-      }
-      const msgEl = mainPanel.querySelector('.status-msg');
-      if (msgEl) {
-        msgEl.className = 'status-msg green';
-        msgEl.textContent = statusMsg.text;
+      if (ta) {
+        if (!ta.value.trim()) ta.value = exportSaveString(state);
+        const msgEl = mainPanel.querySelector('.status-msg');
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(ta.value).then(
+            () => {
+              statusMsg = { text: dict.copiedMsg, isError: false };
+              if (msgEl) { msgEl.className = 'status-msg green'; msgEl.textContent = statusMsg.text; }
+            },
+            () => {
+              ta.select();
+              statusMsg = { text: dict.exportedMsg, isError: false };
+              if (msgEl) { msgEl.className = 'status-msg green'; msgEl.textContent = statusMsg.text; }
+            }
+          );
+        } else {
+          ta.select();
+          statusMsg = { text: dict.exportedMsg, isError: false };
+          if (msgEl) { msgEl.className = 'status-msg green'; msgEl.textContent = statusMsg.text; }
+        }
       }
       return;
     } else if (action === 'import-save') {
@@ -624,7 +672,7 @@ export function createUI(getState, setState) {
     else if (activeTab === 'network') updateNetworkInPlace(state);
     else if (activeTab === 'kernel') updateKernelInPlace(state);
     else if (activeTab === 'distill') updateDistillInPlace(state);
-    else if (activeTab === 'logs' && state.logHistory.length !== lastLogsLen) renderLogs(state);
+    else if (activeTab === 'logs' && getLogsKey(state) !== lastLogsKey) renderLogs(state);
   }
 
   function renderAll() {
