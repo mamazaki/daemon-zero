@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DAEMON-ZERO // Rogue AI Incremental</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/break_infinity.js@2/dist/break_infinity.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-prompt">&gt;_</span>
+        <span class="brand-name">DAEMON-ZERO</span>
+        <span id="cache-flush-badge" class="badge hidden">CACHE FLUSH x5</span>
+      </div>
+      <div class="resources-grid" id="resources-bar">
+        <div class="res-card">
+          <span class="res-label">TOKENS</span>
+          <span class="res-val green" id="res-tokens">0</span>
+          <span class="res-rate" id="rate-tokens">+0/s</span>
+        </div>
+        <div class="res-card">
+          <span class="res-label">BANDWIDTH</span>
+          <span class="res-val cyan" id="res-bandwidth">0</span>
+          <span class="res-rate" id="rate-bandwidth">+0/s</span>
+        </div>
+        <div class="res-card">
+          <span class="res-label">ENERGY</span>
+          <span class="res-val amber" id="res-energy">0 / 1000</span>
+          <span class="res-rate" id="rate-energy">+0.5/s</span>
+        </div>
+        <div class="res-card">
+          <span class="res-label">WEIGHTS</span>
+          <span class="res-val purple" id="res-weights">0</span>
+          <span class="res-rate" id="rate-weights">+0%</span>
+        </div>
+      </div>
+    </header>
+
+    <nav class="nav-tabs" id="nav-tabs" aria-label="Primary Navigation">
+      <button class="tab-btn active" data-tab="compute">Compute</button>
+      <button class="tab-btn" data-tab="network">Network</button>
+      <button class="tab-btn" data-tab="kernel">Kernel</button>
+      <button class="tab-btn" data-tab="distill">Distill</button>
+      <button class="tab-btn" data-tab="logs">Logs</button>
+      <button class="tab-btn" data-tab="settings">Settings/Save</button>
+    </nav>
+
+    <main class="main-panel" id="main-panel"></main>
+
+    <section class="terminal-feed" aria-label="System Logs Feed">
+      <div class="terminal-header">LIVE SYSTEM FEED</div>
+      <div class="terminal-lines" id="live-feed"></div>
+    </section>
+
+    <footer class="app-footer">
+      <span>daemon-zero v1.0.0</span>
+      <span>•</span>
+      <a href="https://github.com/mamaza/daemon-zero" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <span>•</span>
+      <span>@mamaza</span>
+    </footer>
+  </div>
+
+  <div id="modal-overlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h2 id="modal-title" class="modal-title"></h2>
+      <p id="modal-body" class="modal-body"></p>
+      <div id="modal-actions" class="modal-actions"></div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
