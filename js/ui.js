@@ -1,4 +1,4 @@
-import { COMPUTE_UNITS, NETWORK_UNITS, KERNEL_SKILLS } from './data.js';
+import { COMPUTE_UNITS, NETWORK_UNITS, KERNEL_SKILLS, I18N } from './data.js';
 import {
   getWeightsMultiplier,
   getBandwidthPerSec,
@@ -62,14 +62,22 @@ export function formatDuration(seconds) {
 export function createUI(getState, setState) {
   let activeTab = 'compute';
   let statusMsg = { text: '', isError: false };
+  let lastStructSig = '';
+  let lastFeedKey = '';
+  let lastLogsLen = -1;
 
   const mainPanel = document.getElementById('main-panel');
   const navTabs = document.getElementById('nav-tabs');
   const liveFeed = document.getElementById('live-feed');
+  const langToggle = document.getElementById('lang-toggle');
   const modalOverlay = document.getElementById('modal-overlay');
   const modalTitle = document.getElementById('modal-title');
   const modalBody = document.getElementById('modal-body');
   const modalActions = document.getElementById('modal-actions');
+
+  function t(state) {
+    return I18N[state.settings.language] || I18N.en;
+  }
 
   function showModal(title, body, actions) {
     modalTitle.textContent = title;
@@ -86,6 +94,25 @@ export function createUI(getState, setState) {
       modalActions.appendChild(btn);
     }
     modalOverlay.classList.remove('hidden');
+  }
+
+  function renderChrome(state) {
+    const dict = t(state);
+    const labels = document.querySelectorAll('#resources-bar .res-label');
+    if (labels.length === 4) {
+      labels[0].textContent = dict.tokens;
+      labels[1].textContent = dict.bandwidth;
+      labels[2].textContent = dict.energy;
+      labels[3].textContent = dict.weights;
+    }
+    for (const b of navTabs.querySelectorAll('.tab-btn')) {
+      b.textContent = dict.tabs[b.dataset.tab] || b.textContent;
+    }
+    const termHdr = document.querySelector('.terminal-header');
+    if (termHdr) termHdr.textContent = dict.liveFeed;
+    if (langToggle) {
+      langToggle.textContent = state.settings.language === 'th' ? 'TH | EN' : 'EN | TH';
+    }
   }
 
   function renderTopBar(state) {
@@ -111,22 +138,41 @@ export function createUI(getState, setState) {
 
   function renderLiveFeed(state) {
     const recent = state.logHistory.slice(-3);
+    const key = recent.map((l) => `${l.time}|${l.text}`).join('\n');
+    if (key === lastFeedKey) return;
+    lastFeedKey = key;
     liveFeed.innerHTML = recent
       .map((l) => `<div class="log-line"><span class="log-time">[${l.time}]</span>${escapeHtml(l.text)}</div>`)
       .join('');
   }
 
+  function getStructSig(state) {
+    if (activeTab === 'compute') {
+      const unlocked = COMPUTE_UNITS.map((u) => (state.units[u.id].unlocked ? '1' : '0')).join('');
+      const twins = COMPUTE_UNITS.map((u) => (isTwinUnlocked(state, u.id) ? '1' : '0')).join('');
+      return `compute|${state.settings.language}|${state.settings.buyMode}|${unlocked}|${twins}`;
+    }
+    if (activeTab === 'network') {
+      return `network|${state.settings.language}|${state.settings.buyMode}`;
+    }
+    if (activeTab === 'distill') {
+      return `distill|${state.settings.language}|${isDistillUnlocked(state) ? '1' : '0'}`;
+    }
+    return `${activeTab}|${state.settings.language}`;
+  }
+
   function renderCompute(state) {
     const fmt = state.settings.numberFormat;
+    const dict = t(state);
     const modes = ['1', '10', '25%', 'max'];
     let html = `
       <div class="panel-toolbar">
-        <span>COMPUTE TIERS (DERIVATIVE PRODUCTION)</span>
+        <span>${dict.computeHeader}</span>
         <div class="buy-mode-group">
           ${modes
             .map(
               (m) =>
-                `<button class="btn ${state.settings.buyMode === m ? 'btn-active' : ''}" data-action="buy-mode" data-mode="${m}">Buy ${m.toUpperCase()}</button>`
+                `<button class="btn ${state.settings.buyMode === m ? 'btn-active' : ''}" data-action="buy-mode" data-mode="${m}">${dict.buy} ${m.toUpperCase()}</button>`
             )
             .join('')}
         </div>
@@ -136,38 +182,24 @@ export function createUI(getState, setState) {
     for (const def of COMPUTE_UNITS) {
       const unit = state.units[def.id];
       if (!unit.unlocked) continue;
-      const maxAff = getMaxAffordableCompute(state, def.id);
-      const amt = resolveBuyAmount(state, maxAff);
-      const cost = getComputeUnitCost(state, def.id, amt);
-      const canBuy = canAffordCompute(state, def.id, amt);
-      const optCost = getOptimizeCost(state, def.id);
       const twinOpen = isTwinUnlocked(state, def.id);
-      const twinCost = getTwinCost(state, def.id);
-      const prodPer = getUnitProdPerUnit(state, def.id);
-      const totalProd = getUnitTotalProd(state, def.id);
-
-      const costParts = [`${formatNumber(cost.tokens, fmt)} Tokens`, `${formatNumber(cost.bw, fmt)} BW`];
-      if (cost.prevId) {
-        costParts.push(`${formatNumber(cost.prev, fmt)} ${def.produces}`);
-      }
-
       html += `
-        <div class="card unit-row">
+        <div class="card unit-row" data-unit-row="${def.id}">
           <div>
-            <div class="unit-title">T${def.tier} ${def.name} <span class="green">x${formatNumber(unit.count, fmt)}</span></div>
-            <div class="unit-meta">Produces ${def.produces}: +${formatNumber(totalProd, fmt)}/s (${formatNumber(prodPer, fmt)}/s each)</div>
-            <div class="unit-meta">Cost (${amt}): ${costParts.join(' + ')}</div>
+            <div class="unit-title">T${def.tier} ${def.name} <span class="green" data-u-count="${def.id}"></span></div>
+            <div class="unit-meta" data-u-prod="${def.id}"></div>
+            <div class="unit-meta" data-u-cost="${def.id}"></div>
           </div>
           <div class="unit-meta">
-            <div>Optimize Lv.${unit.optimizeLevel} (x${formatNumber(Math.pow(2, unit.optimizeLevel), fmt)})</div>
-            <div>Twin Lv.${unit.twinLevel} (x${formatNumber(Math.pow(2, unit.twinLevel), fmt)} yield)</div>
+            <div data-u-opt-lvl="${def.id}"></div>
+            <div data-u-twin-lvl="${def.id}"></div>
           </div>
           <div class="unit-actions">
-            <button class="btn btn-primary" data-action="buy-unit" data-id="${def.id}" data-amt="${amt}" ${canBuy ? '' : 'disabled'}>Buy ${amt}</button>
-            <button class="btn btn-accent" data-action="optimize-unit" data-id="${def.id}" ${state.tokens.gte(optCost) ? '' : 'disabled'}>Optimize (${formatNumber(optCost, fmt)})</button>
+            <button class="btn btn-primary" data-action="buy-unit" data-id="${def.id}"></button>
+            <button class="btn btn-accent" data-action="optimize-unit" data-id="${def.id}"></button>
             ${
               twinOpen
-                ? `<button class="btn btn-purple" data-action="twin-unit" data-id="${def.id}" ${state.tokens.gte(twinCost) ? '' : 'disabled'}>Twin (${formatNumber(twinCost, fmt)})</button>`
+                ? `<button class="btn btn-purple" data-action="twin-unit" data-id="${def.id}"></button>`
                 : ''
             }
           </div>
@@ -175,38 +207,112 @@ export function createUI(getState, setState) {
       `;
     }
     mainPanel.innerHTML = html;
+    updateComputeInPlace(state);
+  }
+
+  function updateComputeInPlace(state) {
+    const fmt = state.settings.numberFormat;
+    const dict = t(state);
+    for (const def of COMPUTE_UNITS) {
+      const unit = state.units[def.id];
+      if (!unit.unlocked) continue;
+      const maxAff = getMaxAffordableCompute(state, def.id);
+      const amt = resolveBuyAmount(state, maxAff);
+      const cost = getComputeUnitCost(state, def.id, amt);
+      const canBuy = canAffordCompute(state, def.id, amt);
+      const optCost = getOptimizeCost(state, def.id);
+      const twinCost = getTwinCost(state, def.id);
+      const prodPer = getUnitProdPerUnit(state, def.id);
+      const totalProd = getUnitTotalProd(state, def.id);
+
+      const costParts = [`${formatNumber(cost.tokens, fmt)} Tokens`, `${formatNumber(cost.bw, fmt)} BW`];
+      if (cost.prevId) costParts.push(`${formatNumber(cost.prev, fmt)} ${def.produces}`);
+
+      const row = mainPanel.querySelector(`[data-unit-row="${def.id}"]`);
+      if (!row) continue;
+      row.querySelector(`[data-u-count="${def.id}"]`).textContent = `x${formatNumber(unit.count, fmt)}`;
+      row.querySelector(`[data-u-prod="${def.id}"]`).textContent = `${dict.produces} ${def.produces}: +${formatNumber(totalProd, fmt)}/s (${formatNumber(prodPer, fmt)}/s ${dict.each})`;
+      row.querySelector(`[data-u-cost="${def.id}"]`).textContent = `${dict.cost} (${amt}): ${costParts.join(' + ')}`;
+      row.querySelector(`[data-u-opt-lvl="${def.id}"]`).textContent = `${dict.optimize} Lv.${unit.optimizeLevel} (x${formatNumber(Math.pow(2, unit.optimizeLevel), fmt)})`;
+      row.querySelector(`[data-u-twin-lvl="${def.id}"]`).textContent = `${dict.twin} Lv.${unit.twinLevel} (x${formatNumber(Math.pow(2, unit.twinLevel), fmt)} ${dict.yield})`;
+
+      const buyBtn = row.querySelector(`[data-action="buy-unit"][data-id="${def.id}"]`);
+      buyBtn.textContent = `${dict.buy} ${amt}`;
+      buyBtn.dataset.amt = String(amt);
+      buyBtn.disabled = !canBuy;
+
+      const optBtn = row.querySelector(`[data-action="optimize-unit"][data-id="${def.id}"]`);
+      optBtn.textContent = `${dict.optimize} (${formatNumber(optCost, fmt)})`;
+      optBtn.disabled = state.tokens.lt(optCost);
+
+      const twinBtn = row.querySelector(`[data-action="twin-unit"][data-id="${def.id}"]`);
+      if (twinBtn) {
+        twinBtn.textContent = `${dict.twin} (${formatNumber(twinCost, fmt)})`;
+        twinBtn.disabled = state.tokens.lt(twinCost);
+      }
+    }
   }
 
   function renderNetwork(state) {
-    const fmt = state.settings.numberFormat;
-    const expCost = getExpansionCost(state);
+    const dict = t(state);
     const modes = ['1', '10', '25%', 'max'];
     let html = `
       <div class="card">
         <div class="unit-row">
           <div>
-            <div class="unit-title">Subnet Control: <span class="cyan">${formatNumber(state.subnet, fmt)}</span> (+${formatNumber(getSubnetPerSec(state), fmt)}/s)</div>
-            <div class="unit-meta">Bandwidth Expansion Lv.${state.expansionLevel} — Base BW: ${formatNumber(Math.pow(2, state.expansionLevel), fmt)}/s</div>
-            <div class="unit-meta">Next Expansion Cost: ${formatNumber(expCost, fmt)} Subnet</div>
+            <div class="unit-title">${dict.subnetControl}: <span class="cyan" id="net-subnet-val"></span></div>
+            <div class="unit-meta" id="net-exp-meta"></div>
+            <div class="unit-meta" id="net-exp-cost"></div>
           </div>
           <div></div>
           <div class="unit-actions">
-            <button class="btn btn-accent" data-action="expand-bw" ${state.subnet.gte(expCost) ? '' : 'disabled'}>Expand Bandwidth</button>
+            <button class="btn btn-accent" data-action="expand-bw" id="btn-expand-bw">${dict.expandBw}</button>
           </div>
         </div>
       </div>
       <div class="panel-toolbar">
-        <span>RECON &amp; BOTNET NODES</span>
+        <span>${dict.reconNodes}</span>
         <div class="buy-mode-group">
           ${modes
             .map(
               (m) =>
-                `<button class="btn ${state.settings.buyMode === m ? 'btn-active' : ''}" data-action="buy-mode" data-mode="${m}">Buy ${m.toUpperCase()}</button>`
+                `<button class="btn ${state.settings.buyMode === m ? 'btn-active' : ''}" data-action="buy-mode" data-mode="${m}">${dict.buy} ${m.toUpperCase()}</button>`
             )
             .join('')}
         </div>
       </div>
     `;
+
+    for (const def of NETWORK_UNITS) {
+      html += `
+        <div class="card unit-row" data-net-row="${def.id}">
+          <div>
+            <div class="unit-title">${def.name} <span class="cyan" data-n-count="${def.id}"></span></div>
+            <div class="unit-meta" data-n-prod="${def.id}"></div>
+            <div class="unit-meta" data-n-cost="${def.id}"></div>
+          </div>
+          <div></div>
+          <div class="unit-actions">
+            <button class="btn btn-primary" data-action="buy-net" data-id="${def.id}"></button>
+          </div>
+        </div>
+      `;
+    }
+    mainPanel.innerHTML = html;
+    updateNetworkInPlace(state);
+  }
+
+  function updateNetworkInPlace(state) {
+    const fmt = state.settings.numberFormat;
+    const dict = t(state);
+    const expCost = getExpansionCost(state);
+    const subEl = document.getElementById('net-subnet-val');
+    if (subEl) {
+      subEl.textContent = `${formatNumber(state.subnet, fmt)} (+${formatNumber(getSubnetPerSec(state), fmt)}/s)`;
+      document.getElementById('net-exp-meta').textContent = `${dict.bwExpansion} Lv.${state.expansionLevel} — ${dict.baseBw}: ${formatNumber(Math.pow(2, state.expansionLevel), fmt)}/s`;
+      document.getElementById('net-exp-cost').textContent = `${dict.nextExpCost}: ${formatNumber(expCost, fmt)} Subnet`;
+      document.getElementById('btn-expand-bw').disabled = state.subnet.lt(expCost);
+    }
 
     for (const def of NETWORK_UNITS) {
       const nu = state.networkUnits[def.id];
@@ -216,84 +322,112 @@ export function createUI(getState, setState) {
       const canBuy = state.tokens.gte(cost.tokens) && state.bandwidth.gte(cost.bw) && amt > 0;
       const totalProd = nu.count.mul(def.baseProd).mul(getWeightsMultiplier(state));
 
-      html += `
-        <div class="card unit-row">
-          <div>
-            <div class="unit-title">${def.name} <span class="cyan">x${formatNumber(nu.count, fmt)}</span></div>
-            <div class="unit-meta">Produces Subnet: +${formatNumber(totalProd, fmt)}/s</div>
-            <div class="unit-meta">Cost (${amt}): ${formatNumber(cost.tokens, fmt)} Tokens + ${formatNumber(cost.bw, fmt)} BW</div>
-          </div>
-          <div></div>
-          <div class="unit-actions">
-            <button class="btn btn-primary" data-action="buy-net" data-id="${def.id}" data-amt="${amt}" ${canBuy ? '' : 'disabled'}>Buy ${amt}</button>
-          </div>
-        </div>
-      `;
+      const row = mainPanel.querySelector(`[data-net-row="${def.id}"]`);
+      if (!row) continue;
+      row.querySelector(`[data-n-count="${def.id}"]`).textContent = `x${formatNumber(nu.count, fmt)}`;
+      row.querySelector(`[data-n-prod="${def.id}"]`).textContent = `${dict.produces} Subnet: +${formatNumber(totalProd, fmt)}/s`;
+      row.querySelector(`[data-n-cost="${def.id}"]`).textContent = `${dict.cost} (${amt}): ${formatNumber(cost.tokens, fmt)} Tokens + ${formatNumber(cost.bw, fmt)} BW`;
+      const btn = row.querySelector(`[data-action="buy-net"][data-id="${def.id}"]`);
+      btn.textContent = `${dict.buy} ${amt}`;
+      btn.dataset.amt = String(amt);
+      btn.disabled = !canBuy;
     }
-    mainPanel.innerHTML = html;
   }
 
   function renderKernel(state) {
-    const fmt = state.settings.numberFormat;
-    const coreCost = getPowerCoreCost(state);
+    const dict = t(state);
     let html = `
       <div class="card unit-row">
         <div>
-          <div class="unit-title">Power Core Lv.${state.powerCoreLevel}</div>
-          <div class="unit-meta">Max Energy: ${getMaxEnergy(state)} | Regen: +${getEnergyRegen(state).toFixed(2)}/s</div>
-          <div class="unit-meta">Upgrade Cost: ${formatNumber(coreCost, fmt)} Tokens</div>
+          <div class="unit-title" id="kernel-core-title"></div>
+          <div class="unit-meta" id="kernel-core-meta"></div>
+          <div class="unit-meta" id="kernel-core-cost"></div>
         </div>
         <div></div>
         <div class="unit-actions">
-          <button class="btn btn-amber" data-action="upgrade-core" ${state.tokens.gte(coreCost) ? '' : 'disabled'}>Upgrade Power Core</button>
+          <button class="btn btn-amber" data-action="upgrade-core" id="btn-upgrade-core">${dict.upgradePowerCore}</button>
         </div>
       </div>
     `;
 
     for (const sk of KERNEL_SKILLS) {
+      const skText = dict.skills[sk.id] || sk;
       html += `
         <div class="card unit-row">
           <div>
-            <div class="unit-title">${sk.name} <span class="amber">(${sk.cost} Energy)</span></div>
-            <div class="unit-meta">${sk.desc}</div>
+            <div class="unit-title">${skText.name} <span class="amber">(${sk.cost} Energy)</span></div>
+            <div class="unit-meta">${skText.desc}</div>
           </div>
           <div></div>
           <div class="unit-actions">
-            <button class="btn btn-amber" data-action="cast-skill" data-id="${sk.id}" ${state.energy.gte(sk.cost) ? '' : 'disabled'}>Execute</button>
+            <button class="btn btn-amber" data-action="cast-skill" data-id="${sk.id}" data-skill-cost="${sk.cost}">${dict.execute}</button>
           </div>
         </div>
       `;
     }
     mainPanel.innerHTML = html;
+    updateKernelInPlace(state);
+  }
+
+  function updateKernelInPlace(state) {
+    const fmt = state.settings.numberFormat;
+    const dict = t(state);
+    const coreCost = getPowerCoreCost(state);
+    const titleEl = document.getElementById('kernel-core-title');
+    if (!titleEl) return;
+    titleEl.textContent = `${dict.powerCore} Lv.${state.powerCoreLevel}`;
+    document.getElementById('kernel-core-meta').textContent = `${dict.maxEnergy}: ${getMaxEnergy(state)} | ${dict.regen}: +${getEnergyRegen(state).toFixed(2)}/s`;
+    document.getElementById('kernel-core-cost').textContent = `${dict.upgradeCost}: ${formatNumber(coreCost, fmt)} Tokens`;
+    document.getElementById('btn-upgrade-core').disabled = state.tokens.lt(coreCost);
+
+    for (const btn of mainPanel.querySelectorAll('[data-action="cast-skill"]')) {
+      btn.disabled = state.energy.lt(Number(btn.dataset.skillCost));
+    }
   }
 
   function renderDistill(state) {
-    const fmt = state.settings.numberFormat;
+    const dict = t(state);
     const unlocked = isDistillUnlocked(state);
-    const pending = getPendingWeights(state);
     mainPanel.innerHTML = `
       <div class="card">
-        <div class="unit-title purple">MODEL DISTILLATION (PRESTIGE)</div>
-        <div class="unit-meta">Unlock Requirement: 1 Local Node (Tier 4) or 1.00B (1e9) Total Tokens Earned.</div>
-        <div class="unit-meta">Total Tokens Earned This Run: <span class="green">${formatNumber(state.totalTokensEarned, fmt)}</span></div>
-        <div class="unit-meta">Current Weights: <span class="purple">${formatNumber(state.weights, fmt)}</span> (+${formatNumber(getWeightsMultiplier(state).sub(1).mul(100), fmt)}% all production)</div>
-        <div class="unit-meta">Distillations Completed: ${state.distillationCount}</div>
-        <div class="unit-title">Weights on Distillation: <span class="purple">+${formatNumber(pending, fmt)}</span></div>
-        <div class="unit-meta">Resets Tokens, Bandwidth, Compute, Network, and Kernel upgrades. Keeps Weights, Distillation count, Settings, and Logs.</div>
+        <div class="unit-title purple">${dict.distillTitle}</div>
+        <div class="unit-meta">${dict.distillReq}</div>
+        <div class="unit-meta">${dict.totalTokensRun}: <span class="green" id="dist-total-tokens"></span></div>
+        <div class="unit-meta">${dict.currentWeights}: <span class="purple" id="dist-curr-weights"></span></div>
+        <div class="unit-meta">${dict.distillCount}: <span id="dist-count"></span></div>
+        <div class="unit-title">${dict.weightsOnDistill}: <span class="purple" id="dist-pending"></span></div>
+        <div class="unit-meta">${dict.distillDesc}</div>
         <div>
-          <button class="btn btn-purple" data-action="distill" ${unlocked && pending.gt(0) ? '' : 'disabled'}>
-            ${unlocked ? 'Distill Model' : 'Locked'}
+          <button class="btn btn-purple" data-action="distill" id="btn-distill">
+            ${unlocked ? dict.distillBtn : dict.locked}
           </button>
         </div>
       </div>
     `;
+    updateDistillInPlace(state);
+  }
+
+  function updateDistillInPlace(state) {
+    const fmt = state.settings.numberFormat;
+    const dict = t(state);
+    const unlocked = isDistillUnlocked(state);
+    const pending = getPendingWeights(state);
+    const el = document.getElementById('dist-total-tokens');
+    if (!el) return;
+    el.textContent = formatNumber(state.totalTokensEarned, fmt);
+    document.getElementById('dist-curr-weights').textContent = `${formatNumber(state.weights, fmt)} (+${formatNumber(getWeightsMultiplier(state).sub(1).mul(100), fmt)}% ${dict.allProd})`;
+    document.getElementById('dist-count').textContent = String(state.distillationCount);
+    document.getElementById('dist-pending').textContent = `+${formatNumber(pending, fmt)}`;
+    document.getElementById('btn-distill').disabled = !(unlocked && pending.gt(0));
   }
 
   function renderLogs(state) {
+    const dict = t(state);
+    lastLogsLen = state.logHistory.length;
     const items = [...state.logHistory].reverse();
     mainPanel.innerHTML = `
       <div class="card">
-        <div class="unit-title">SYSTEM LOG HISTORY (${items.length})</div>
+        <div class="unit-title">${dict.logHistory} (${items.length})</div>
         <div class="terminal-lines">
           ${items.map((l) => `<div class="log-line"><span class="log-time">[${l.time}]</span>${escapeHtml(l.text)}</div>`).join('')}
         </div>
@@ -303,22 +437,24 @@ export function createUI(getState, setState) {
 
   function renderSettings(state) {
     const fmt = state.settings.numberFormat;
+    const dict = t(state);
     mainPanel.innerHTML = `
       <div class="card">
-        <div class="unit-title">DISPLAY &amp; SAVE MANAGEMENT</div>
+        <div class="unit-title">${dict.displaySave}</div>
         <div class="unit-actions" style="justify-content:flex-start;">
-          <button class="btn btn-accent" data-action="toggle-format">Number Format: ${fmt === 'standard' ? 'Standard (K/M/B)' : 'Scientific (1.23e15)'}</button>
-          <button class="btn btn-primary" data-action="save-now">Save Now</button>
-          <button class="btn btn-danger" data-action="hard-reset">Hard Reset</button>
+          <button class="btn btn-accent" data-action="toggle-format">${dict.numFormat}: ${fmt === 'standard' ? dict.fmtStandard : dict.fmtScientific}</button>
+          <button class="btn btn-accent" data-action="toggle-lang">${dict.langLabel}: ${state.settings.language === 'th' ? 'ไทย (TH)' : 'English (EN)'}</button>
+          <button class="btn btn-primary" data-action="save-now">${dict.saveNow}</button>
+          <button class="btn btn-danger" data-action="hard-reset">${dict.hardReset}</button>
         </div>
       </div>
       <div class="card">
-        <div class="unit-title">EXPORT / IMPORT SAVE (BASE64)</div>
-        <textarea id="save-textarea" class="textarea-save" placeholder="Paste Base64 save string here or click Export..."></textarea>
+        <div class="unit-title">${dict.exportImport}</div>
+        <textarea id="save-textarea" class="textarea-save" placeholder="${dict.savePlaceholder}"></textarea>
         <div class="unit-actions" style="justify-content:flex-start;">
-          <button class="btn btn-accent" data-action="export-save">Export Save</button>
-          <button class="btn" data-action="copy-save">Copy to Clipboard</button>
-          <button class="btn btn-primary" data-action="import-save">Load Save</button>
+          <button class="btn btn-accent" data-action="export-save">${dict.exportSave}</button>
+          <button class="btn" data-action="copy-save">${dict.copySave}</button>
+          <button class="btn btn-primary" data-action="import-save">${dict.importSave}</button>
         </div>
         <div class="status-msg ${statusMsg.isError ? 'danger' : 'green'}">${escapeHtml(statusMsg.text)}</div>
       </div>
@@ -326,12 +462,21 @@ export function createUI(getState, setState) {
   }
 
   function renderActiveTab(state) {
+    lastStructSig = getStructSig(state);
     if (activeTab === 'compute') renderCompute(state);
     else if (activeTab === 'network') renderNetwork(state);
     else if (activeTab === 'kernel') renderKernel(state);
     else if (activeTab === 'distill') renderDistill(state);
     else if (activeTab === 'logs') renderLogs(state);
     else if (activeTab === 'settings') renderSettings(state);
+  }
+
+  if (langToggle) {
+    langToggle.addEventListener('click', () => {
+      const state = getState();
+      state.settings.language = state.settings.language === 'en' ? 'th' : 'en';
+      renderAll();
+    });
   }
 
   navTabs.addEventListener('click', (e) => {
@@ -349,6 +494,7 @@ export function createUI(getState, setState) {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
     const state = getState();
+    const dict = t(state);
     const action = btn.dataset.action;
 
     if (action === 'buy-mode') {
@@ -377,12 +523,12 @@ export function createUI(getState, setState) {
     } else if (action === 'distill') {
       const pending = getPendingWeights(state);
       showModal(
-        'Confirm Model Distillation',
-        `Distill current neural state for +${formatNumber(pending, state.settings.numberFormat)} Weights?\nAll resources, units, and non-prestige upgrades will reset.`,
+        dict.confirmDistillTitle,
+        dict.confirmDistillBody.replace('{0}', formatNumber(pending, state.settings.numberFormat)),
         [
-          { label: 'Cancel' },
+          { label: dict.cancel },
           {
-            label: 'Distill',
+            label: dict.distillBtn,
             cls: 'btn-purple',
             onClick: () => {
               distillModel(state);
@@ -395,22 +541,34 @@ export function createUI(getState, setState) {
       return;
     } else if (action === 'toggle-format') {
       state.settings.numberFormat = state.settings.numberFormat === 'standard' ? 'scientific' : 'standard';
+    } else if (action === 'toggle-lang') {
+      state.settings.language = state.settings.language === 'en' ? 'th' : 'en';
     } else if (action === 'save-now') {
       saveGame(state);
-      statusMsg = { text: 'Game saved to localStorage.', isError: false };
+      statusMsg = { text: dict.savedMsg, isError: false };
     } else if (action === 'export-save') {
       const ta = document.getElementById('save-textarea');
       if (ta) {
         ta.value = exportSaveString(state);
-        statusMsg = { text: 'Save exported to Base64.', isError: false };
+        statusMsg = { text: dict.exportedMsg, isError: false };
       }
       renderTopBar(state);
+      const msgEl = mainPanel.querySelector('.status-msg');
+      if (msgEl) {
+        msgEl.className = 'status-msg green';
+        msgEl.textContent = statusMsg.text;
+      }
       return;
     } else if (action === 'copy-save') {
       const ta = document.getElementById('save-textarea');
       if (ta && ta.value) {
         navigator.clipboard?.writeText(ta.value);
-        statusMsg = { text: 'Copied to clipboard.', isError: false };
+        statusMsg = { text: dict.copiedMsg, isError: false };
+      }
+      const msgEl = mainPanel.querySelector('.status-msg');
+      if (msgEl) {
+        msgEl.className = 'status-msg green';
+        msgEl.textContent = statusMsg.text;
       }
       return;
     } else if (action === 'import-save') {
@@ -419,21 +577,21 @@ export function createUI(getState, setState) {
         const imported = importSaveString(ta ? ta.value : '');
         setState(imported);
         saveGame(imported);
-        statusMsg = { text: 'Save loaded successfully.', isError: false };
+        statusMsg = { text: dict.loadedMsg, isError: false };
       } catch (err) {
-        statusMsg = { text: `Import failed: ${err.message}`, isError: true };
+        statusMsg = { text: `${dict.importFail}: ${err.message}`, isError: true };
       }
     } else if (action === 'hard-reset') {
-      showModal('Hard Reset (Step 1/2)', 'Are you sure you want to permanently wipe your save?', [
-        { label: 'Cancel' },
+      showModal(dict.reset1Title, dict.reset1Body, [
+        { label: dict.cancel },
         {
-          label: 'Continue',
+          label: dict.continue,
           cls: 'btn-danger',
           onClick: () => {
-            showModal('Hard Reset (Step 2/2)', 'This cannot be undone. Confirm permanent deletion?', [
-              { label: 'Cancel' },
+            showModal(dict.reset2Title, dict.reset2Body, [
+              { label: dict.cancel },
               {
-                label: 'Wipe Save',
+                label: dict.wipeSave,
                 cls: 'btn-danger',
                 onClick: () => {
                   setState(resetSave());
@@ -454,13 +612,24 @@ export function createUI(getState, setState) {
     const state = getState();
     renderTopBar(state);
     renderLiveFeed(state);
-    if (activeTab !== 'settings') {
+    if (activeTab === 'settings') return;
+
+    const sig = getStructSig(state);
+    if (sig !== lastStructSig) {
       renderActiveTab(state);
+      return;
     }
+
+    if (activeTab === 'compute') updateComputeInPlace(state);
+    else if (activeTab === 'network') updateNetworkInPlace(state);
+    else if (activeTab === 'kernel') updateKernelInPlace(state);
+    else if (activeTab === 'distill') updateDistillInPlace(state);
+    else if (activeTab === 'logs' && state.logHistory.length !== lastLogsLen) renderLogs(state);
   }
 
   function renderAll() {
     const state = getState();
+    renderChrome(state);
     renderTopBar(state);
     renderLiveFeed(state);
     renderActiveTab(state);

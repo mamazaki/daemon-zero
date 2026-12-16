@@ -42,7 +42,8 @@ export function createDefaultState() {
     logHistory: [],
     settings: {
       numberFormat: 'standard', // 'standard' | 'scientific'
-      buyMode: '1' // '1' | '10' | '25%' | 'max'
+      buyMode: '1', // '1' | '10' | '25%' | 'max'
+      language: 'en' // 'en' | 'th'
     },
     lastTick: Date.now(),
     lastSavedTimestamp: Date.now()
@@ -153,6 +154,9 @@ export function hydrateState(raw) {
     }
     if (['1', '10', '25%', 'max'].includes(raw.settings.buyMode)) {
       base.settings.buyMode = raw.settings.buyMode;
+    }
+    if (raw.settings.language === 'en' || raw.settings.language === 'th') {
+      base.settings.language = raw.settings.language;
     }
   }
 

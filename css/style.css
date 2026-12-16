@@ -71,6 +71,12 @@ a:hover {
   letter-spacing: 0.05em;
 }
 
+.btn-lang {
+  margin-left: auto;
+  font-size: 11px;
+  padding: 3px 8px;
+}
+
 .brand-prompt {
   color: var(--green);
 }

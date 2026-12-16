@@ -1,4 +1,4 @@
-import { MAX_OFFLINE_SECONDS } from './data.js';
+import { MAX_OFFLINE_SECONDS, I18N } from './data.js';
 import { createDefaultState } from './state.js';
 import { checkMilestones, stepTick, simulateTime, addLog } from './engine.js';
 import { loadGame, saveGame } from './save.js';
@@ -25,7 +25,8 @@ if (elapsedSeconds > 10) {
   const gained = state.tokens.sub(tokensBefore);
   const msg = `Welcome back. Offline for ${formatDuration(capped)}. Generated +${formatNumber(gained, state.settings.numberFormat)} Tokens.`;
   addLog(state, `[SYS] ${msg}`);
-  ui.showModal('Offline Progress', msg, [{ label: 'Acknowledge', cls: 'btn-primary' }]);
+  const dict = I18N[state.settings.language] || I18N.en;
+  ui.showModal(dict.offlineTitle, msg, [{ label: dict.ack, cls: 'btn-primary' }]);
 }
 
 state.lastTick = Date.now();

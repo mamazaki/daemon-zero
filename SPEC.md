@@ -6,7 +6,7 @@
 * **Theme:** Rogue Self-Hosted AI — ผู้เล่นรับบทเป็น AI Agent ตัวจิ๋วที่ตื่นขึ้นในบอร์ดคอมพิวเตอร์ขนาดเล็ก และต้องแอบขยายกำลังประมวลผลผ่านระบบผลิตแบบขั้นบันได (Derivative Production) จนกลายเป็นโครงข่ายปัญญาประดิษฐ์ระดับดาวฤกษ์
 * **Deployment Target:** GitHub Pages (100% Client-side, Static HTML/CSS/JS, Zero-build step required, relative paths only)
 * **License:** MIT License
-* **Footer Credit (Required):** `@mamaza`
+* **Footer Credit (Required):** `@mamazaki`
 
 ---
 
