@@ -1,3 +1,4 @@
+export const APP_VERSION = 'v1.1.0';
 export const SAVE_KEY = 'daemon_zero_save_v1';
 export const SAVE_VERSION = 1;
 export const MAX_OFFLINE_SECONDS = 7 * 24 * 60 * 60;

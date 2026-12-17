@@ -1,4 +1,5 @@
-import { COMPUTE_UNITS, NETWORK_UNITS, KERNEL_SKILLS, I18N } from './data.js';
+import { APP_VERSION, COMPUTE_UNITS, NETWORK_UNITS, KERNEL_SKILLS, I18N } from './data.js';
+import { D } from './state.js';
 import {
   getWeightsMultiplier,
   getBandwidthPerSec,
@@ -31,7 +32,8 @@ import {
   isDistillUnlocked,
   getPendingWeights,
   distillModel,
-  addLog
+  addLog,
+  simulateTime
 } from './engine.js';
 import { saveGame, exportSaveString, importSaveString, resetSave } from './save.js';
 
@@ -79,6 +81,8 @@ export function createUI(getState, setState) {
   const navTabs = document.getElementById('nav-tabs');
   const liveFeed = document.getElementById('live-feed');
   const langToggle = document.getElementById('lang-toggle');
+  const footerCredit = document.getElementById('footer-credit');
+  const footerVersion = document.getElementById('footer-version');
   const modalOverlay = document.getElementById('modal-overlay');
   const modalTitle = document.getElementById('modal-title');
   const modalBody = document.getElementById('modal-body');
@@ -99,7 +103,7 @@ export function createUI(getState, setState) {
       btn.className = `btn ${act.cls || ''}`;
       btn.textContent = act.label;
       btn.addEventListener('click', () => {
-        modalOverlay.classList.add('hidden');
+        if (!act.keepOpen) modalOverlay.classList.add('hidden');
         if (act.onClick) act.onClick();
       });
       modalActions.appendChild(btn);
@@ -123,6 +127,9 @@ export function createUI(getState, setState) {
     if (termHdr) termHdr.textContent = dict.liveFeed;
     if (langToggle) {
       langToggle.textContent = state.settings.language === 'th' ? '🇹🇭 TH | EN' : '🇬🇧 EN | TH';
+    }
+    if (footerVersion) {
+      footerVersion.textContent = `daemon-zero ${APP_VERSION}`;
     }
   }
 
@@ -518,6 +525,35 @@ export function createUI(getState, setState) {
       const state = getState();
       state.settings.language = state.settings.language === 'en' ? 'th' : 'en';
       renderAll();
+    });
+  }
+
+  if (footerCredit) {
+    let clickCount = 0;
+    let resetTimer = null;
+    footerCredit.addEventListener('click', () => {
+      clickCount += 1;
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(() => { clickCount = 0; }, 2500);
+      if (clickCount < 5) return;
+      clickCount = 0;
+      const runCheat = (fn, logText) => {
+        const s = getState();
+        fn(s);
+        addLog(s, `[DEBUG] ${logText}`);
+        renderAll();
+      };
+      showModal('🛠️ DEBUG / CHEAT MODE', 'Select a debug action (unlocked via @mamazaki):', [
+        { label: '+1K Tokens', cls: 'btn-primary', keepOpen: true, onClick: () => runCheat((s) => { s.tokens = s.tokens.add(1000); s.totalTokensEarned = s.totalTokensEarned.add(1000); }, '+1K Tokens') },
+        { label: '+1e9 Tokens', cls: 'btn-primary', keepOpen: true, onClick: () => runCheat((s) => { s.tokens = s.tokens.add('1e9'); s.totalTokensEarned = s.totalTokensEarned.add('1e9'); }, '+1e9 Tokens') },
+        { label: '×10 Tokens', cls: 'btn-primary', keepOpen: true, onClick: () => runCheat((s) => { const gain = s.tokens.mul(9); s.tokens = s.tokens.add(gain); s.totalTokensEarned = s.totalTokensEarned.add(gain); }, '×10 Tokens') },
+        { label: '+1K BW', cls: 'btn-accent', keepOpen: true, onClick: () => runCheat((s) => { s.bandwidth = s.bandwidth.add(1000); }, '+1K Bandwidth') },
+        { label: 'Full Energy', cls: 'btn-amber', keepOpen: true, onClick: () => runCheat((s) => { s.energy = D(getMaxEnergy(s)); }, 'Energy refilled') },
+        { label: '+10 Weights', cls: 'btn-purple', keepOpen: true, onClick: () => runCheat((s) => { s.weights = s.weights.add(10); }, '+10 Weights') },
+        { label: 'Warp +1h', cls: 'btn-accent', keepOpen: true, onClick: () => runCheat((s) => { simulateTime(s, 3600); }, 'Time warped +1 hour') },
+        { label: 'Unlock All Tiers', cls: 'btn-purple', keepOpen: true, onClick: () => runCheat((s) => { for (const u of COMPUTE_UNITS) s.units[u.id].unlocked = true; }, 'All tiers unlocked') },
+        { label: 'Close' }
+      ]);
     });
   }
 
