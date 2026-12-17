@@ -6,10 +6,10 @@ import {
 } from './data.js';
 import { D, createDefaultState } from './state.js';
 
-const TOKEN_GROWTH = 1.15;
+const TOKEN_GROWTH = 1.25;
 const NET_TOKEN_GROWTH = 1.2;
-const OPTIMIZE_GROWTH = 4;
-const TWIN_GROWTH = 8;
+const OPTIMIZE_GROWTH = 16;
+const TWIN_GROWTH = 64;
 
 export function getWeightsMultiplier(state) {
   return D(1.1).pow(state.weights);

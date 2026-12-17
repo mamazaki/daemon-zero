@@ -4,13 +4,13 @@ export const MAX_OFFLINE_SECONDS = 7 * 24 * 60 * 60;
 
 export const COMPUTE_UNITS = [
   { id: 'cron', tier: 1, icon: '⏱️', name: 'Cron Worker', produces: 'Tokens', producesId: null, baseTokenCost: '10', basePrevCost: null, baseBwCost: '1', baseProd: '1' },
-  { id: 'agent', tier: 2, icon: '🤖', name: 'Sub-Agent', produces: 'Cron Worker', producesId: 'cron', baseTokenCost: '100', basePrevCost: '10', baseBwCost: '1', baseProd: '1' },
-  { id: 'orch', tier: 3, icon: '🧠', name: 'Orchestrator', produces: 'Sub-Agent', producesId: 'agent', baseTokenCost: '1000', basePrevCost: '100', baseBwCost: '1', baseProd: '1' },
-  { id: 'node', tier: 4, icon: '💻', name: 'Local Node', produces: 'Orchestrator', producesId: 'orch', baseTokenCost: '1e4', basePrevCost: '1000', baseBwCost: '1', baseProd: '1' },
-  { id: 'cluster', tier: 5, icon: '🖧', name: 'Edge Cluster', produces: 'Local Node', producesId: 'node', baseTokenCost: '1e5', basePrevCost: '1e4', baseBwCost: '1', baseProd: '1' },
-  { id: 'dc', tier: 6, icon: '🏢', name: 'Dark Datacenter', produces: 'Edge Cluster', producesId: 'cluster', baseTokenCost: '1e6', basePrevCost: '1e5', baseBwCost: '1', baseProd: '1' },
-  { id: 'relay', tier: 7, icon: '🛰️', name: 'Orbital Relay', produces: 'Dark Datacenter', producesId: 'dc', baseTokenCost: '1e7', basePrevCost: '1e6', baseBwCost: '1', baseProd: '1' },
-  { id: 'dyson', tier: 8, icon: '☀️', name: 'Dyson Core', produces: 'Orbital Relay', producesId: 'relay', baseTokenCost: '1e8', basePrevCost: '1e7', baseBwCost: '1', baseProd: '1' }
+  { id: 'agent', tier: 2, icon: '🤖', name: 'Sub-Agent', produces: 'Cron Worker', producesId: 'cron', baseTokenCost: '100', basePrevCost: '10', baseBwCost: '2', baseProd: '1' },
+  { id: 'orch', tier: 3, icon: '🧠', name: 'Orchestrator', produces: 'Sub-Agent', producesId: 'agent', baseTokenCost: '1000', basePrevCost: '100', baseBwCost: '5', baseProd: '1' },
+  { id: 'node', tier: 4, icon: '💻', name: 'Local Node', produces: 'Orchestrator', producesId: 'orch', baseTokenCost: '1e4', basePrevCost: '1000', baseBwCost: '10', baseProd: '1' },
+  { id: 'cluster', tier: 5, icon: '🖧', name: 'Edge Cluster', produces: 'Local Node', producesId: 'node', baseTokenCost: '1e5', basePrevCost: '1e4', baseBwCost: '25', baseProd: '1' },
+  { id: 'dc', tier: 6, icon: '🏢', name: 'Dark Datacenter', produces: 'Edge Cluster', producesId: 'cluster', baseTokenCost: '1e6', basePrevCost: '1e5', baseBwCost: '50', baseProd: '1' },
+  { id: 'relay', tier: 7, icon: '🛰️', name: 'Orbital Relay', produces: 'Dark Datacenter', producesId: 'dc', baseTokenCost: '1e7', basePrevCost: '1e6', baseBwCost: '100', baseProd: '1' },
+  { id: 'dyson', tier: 8, icon: '☀️', name: 'Dyson Core', produces: 'Orbital Relay', producesId: 'relay', baseTokenCost: '1e8', basePrevCost: '1e7', baseBwCost: '250', baseProd: '1' }
 ];
 
 export const NETWORK_UNITS = [
